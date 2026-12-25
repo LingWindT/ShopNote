@@ -6,6 +6,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = (
+    "docs/images/capture.png", "docs/images/publish.png",
+    "docs/images/review.png", "docs/images/shelf.png",
     "docs/images/single.jpg", "docs/images/single-selection.jpg",
     "docs/images/grid.jpg", "docs/images/grid-selection.jpg",
     "app.py", "ShopNote.exe", "setup.bat", "run.bat", "requirements.txt", "README.md",
@@ -25,7 +27,11 @@ def build(tag):
         raise ValueError("请指定正式版本标签，例如 v0.9.1")
     target = ROOT / "backups" / f"ShopNote-{tag[1:]}-source.zip"
     target.parent.mkdir(exist_ok=True)
-    files = FILES
+    # 只打包对应版本 README 中引用的截图，旧标签不含新版界面图。
+    readme = subprocess.check_output(
+        ["git", "show", f"refs/tags/{tag}:README.md"], cwd=ROOT, encoding="utf8"
+    )
+    files = [f for f in FILES if not f.startswith("docs/images/") or f in readme]
     subprocess.run(["git", "archive", "--format=zip", "-o", str(target),
                     f"refs/tags/{tag}", "--", *files], cwd=ROOT, check=True)
     return target
