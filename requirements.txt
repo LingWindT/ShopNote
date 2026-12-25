@@ -1,0 +1,7 @@
+# 小站速记 运行依赖
+# rapidocr 内置 PP-OCR ONNX 模型，首次使用时已随 wheel 下载，运行时不联网。
+rapidocr==3.10.1
+onnxruntime==1.32.0
+mss==10.2.0
+pillow==13.0.0
+numpy==2.5.5
