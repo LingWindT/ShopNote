@@ -4,7 +4,9 @@
 
 ## 快速开始
 
-解压便携版，双击 **`ShopNote.exe`**。
+**[下载小站速记便携版 · Windows 10 / 11 64 位](https://github.com/LingWindT/ShopNote/releases/latest/download/ShopNote-Portable-win64.zip)**　[版本说明](https://github.com/LingWindT/ShopNote/releases/latest)
+
+完整解压 ZIP，双击 **`ShopNote.exe`**。已包含 Python 和离线识别模型。
 
 1. **框选**　回到游戏，按 **Alt + 1** 拖框选中商品。
 2. **核对**　按 **Alt + 3** 呼出窗口，如有「待检查」提示，点开核对。
@@ -54,6 +56,7 @@
 <summary>启动、输入法与快捷键问题</summary>
 
 - **无法启动或输入法异常**　先检查工作目录的完整性。`ShopNote.exe`、`app` 和 `runtime` 应在同一目录。可将整个压缩包重新解压到桌面等普通文件夹后再启动。
+- **提示缺少 MSVCP140 或 VCRUNTIME140**　安装[微软 Visual C++ x64 运行库](https://aka.ms/vc14/vc_redist.x64.exe)后重新启动。
 - **快捷键没反应**　退出旧版，再到右上角齿轮的「快捷键」里更换冲突的按键。
 
 </details>
@@ -71,6 +74,13 @@
 <summary>仅供源码用户查看 · 安装依赖与备用启动方式</summary>
 
 Windows x64 推荐使用 Python 3.12。首次运行源码版或缺少依赖时，双击 `setup.bat` 安装，完成后双击 `ShopNote.exe`。`run.bat` 仅作备用。
+
+</details>
+
+<details>
+<summary>商品词库免责声明</summary>
+
+商品词库仅用于本机识别、名称核对和输入提示。商品名称及相关游戏内容的权利归各自权利人所有，不属于本项目的 AGPL 授权范围。词库可能有遗漏或滞后，请以游戏内显示为准。再分发前请自行核实授权。如有权利异议，请通过 [GitHub Issues](https://github.com/LingWindT/ShopNote/issues) 联系维护者，并注明相关条目，便于核查和处理。
 
 </details>
 

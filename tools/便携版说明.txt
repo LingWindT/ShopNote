@@ -1,4 +1,4 @@
-小站速记  |  Windows 10 / 11 x64 本地测试版
+小站速记  |  Windows 10 / 11 x64 便携版
 
 1. 先将整个压缩包解压到可写的普通文件夹，例如桌面。不要在压缩包中运行。
 2. 双击 ShopNote.exe，等待“识别已就绪”。无需安装 Python、登录 GitHub 或下载模型。
@@ -9,4 +9,13 @@
 本包不导入开发版数据。请先退出正在运行的旧版。
 
 程序许可见 app/LICENSE，源码及构建工具在 app，运行环境版本见 runtime/versions.txt。
-本地验证用，暂勿公开分发。商品词库、GEOS 对应源码和运行库等再分发条件尚需核实。
+缺少 MSVCP140 或 VCRUNTIME140 时，请安装微软 Visual C++ x64 运行库。
+https://aka.ms/vc14/vc_redist.x64.exe
+
+商品词库免责声明
+商品词库仅用于本机识别、名称核对和输入提示。商品名称及相关游戏内容的权利归各自权利人所有，不属于本项目的 AGPL 授权范围。词库可能有遗漏或滞后，请以游戏内显示为准。再分发前请自行核实授权。如有权利异议，请通过  GitHub Issues  联系维护者，并注明相关条目，便于核查和处理。
+https://github.com/LingWindT/ShopNote/issues
+
+Shapely 使用 GEOS 3.14.1（LGPL-2.1），动态库在 runtime/Lib/site-packages/shapely.libs。
+对应源码随附在 sources，许可见 runtime/Lib/site-packages/shapely-2.2.0.dist-info/licenses/LICENSE_GEOS。
+可使用接口兼容的自编译动态库替换，并可为调试这些修改进行逆向工程。

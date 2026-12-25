@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""在项目的 Python 3.12 x64 虚拟环境中构建本地便携测试包。"""
+"""在项目的 Python 3.12 x64 虚拟环境中构建便携发布包。"""
 from importlib import metadata
 import hashlib
 import os
@@ -18,7 +18,9 @@ from shopnote.config import APP_VERSION
 
 BASE = Path(sys.base_prefix)
 SITE = Path(sys.prefix) / "Lib/site-packages"
-NAME = f"ShopNote-{APP_VERSION}-portable-preview-win64"
+NAME = "ShopNote-Portable-win64"  # 保持 GitHub latest/download 链接稳定
+GEOS_SOURCE = ROOT / ".tmp/geos-3.14.1.tar.bz2"
+GEOS_SHA256 = "3c20919cda9a505db07b5216baa980bacdaa0702da715b43f176fb07eff7e716"
 
 
 def dependencies():
@@ -45,7 +47,12 @@ def build():
     if (sys.version_info[:2] != (3, 12) or sys.maxsize < 2**32 or os.name != "nt"
             or BASE == Path(sys.prefix)):
         raise RuntimeError("请使用项目 Windows x64 Python 3.12 虚拟环境")
-    dest = ROOT / "backups"
+    import shapely
+    if shapely.geos_version_string != "3.14.1" or shapely.__version__ != "2.2.0":
+        raise RuntimeError("请同步更新 GEOS 源码及便携版说明")
+    if not GEOS_SOURCE.is_file() or hashlib.sha256(GEOS_SOURCE.read_bytes()).hexdigest() != GEOS_SHA256:
+        raise RuntimeError(f"请从 https://download.osgeo.org/geos/{GEOS_SOURCE.name} 下载源码到 {GEOS_SOURCE} 并核对校验值")
+    dest = ROOT / "backups" / APP_VERSION
     dest.mkdir(exist_ok=True)
     packages = dependencies()
     with tempfile.TemporaryDirectory(dir=dest) as temp:
@@ -66,10 +73,10 @@ def build():
                     put(ROOT / name, "app/" + name)
             for name in ("python.exe", "pythonw.exe", "python312.dll", "python3.dll", "LICENSE.txt"):
                 put(BASE / name, "runtime/" + name)
-            # 本机测试。对外分发时指定有再分发授权的 x64 VC CRT 目录。
-            crt = Path(os.environ.get("SHOPNOTE_CRT", Path(os.environ["SystemRoot"]) / "System32"))
-            for name in ("msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime140_1.dll"):
-                put(crt / name, "runtime/" + name)
+            # 仅保留 Python 发行包自带的运行文件，不从 Windows 系统目录抓取 DLL。
+            for name in ("vcruntime140.dll", "vcruntime140_1.dll"):
+                put(BASE / name, "runtime/" + name)
+            put(GEOS_SOURCE, "sources/" + GEOS_SOURCE.name)
             for sub in ("DLLs", "Lib", "tcl/tcl8", "tcl/tcl8.6", "tcl/tk8.6"):
                 for f in sorted((BASE / sub).rglob("*")):
                     path = f.relative_to(BASE)
