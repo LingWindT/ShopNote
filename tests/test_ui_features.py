@@ -276,7 +276,7 @@ class UiFeatureTests(unittest.TestCase):
         d.more_button._command()
         self.root.update()
         self.assertLessEqual(d._more.winfo_reqheight(), d._more.winfo_height())
-        for text in ("LingWind", "星光小站", "发布凭据", "RapidOCR", "AGPL-3.0-only"):
+        for text in ("© 2026 LingWindT", "星光小站", "发布凭据", "RapidOCR", "AGPL-3.0-only"):
             self.assertTrue(self._text_widgets(d._more, text))
         d._show_license()
         self.root.update()

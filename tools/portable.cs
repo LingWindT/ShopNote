@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 LingWind
+// Copyright (C) 2026 LingWindT
 using System;
 using System.Diagnostics;
 using System.IO;

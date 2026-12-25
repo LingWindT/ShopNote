@@ -95,7 +95,7 @@ Windows x64 推荐使用 Python 3.12。首次运行源码版或缺少依赖时�
 <details>
 <summary>许可、模型与截图来源</summary>
 
-Copyright © 2026 LingWind
+Copyright © 2026 LingWindT
 
 小站速记自 v0.9.9 起，项目自有程序代码（包括 Python 代码、启动器源码和构建脚本）及原创图标按 **GNU Affero General Public License 第 3 版** 授权，仅适用第 3 版。SPDX-License-Identifier: AGPL-3.0-only
 
@@ -111,4 +111,4 @@ Copyright © 2026 LingWind
 
 </details>
 
-小站速记是 LingWind 开发的非官方工具，与游戏官方及星光小站无隶属关系。项目代码采用 [AGPL-3.0-only](LICENSE)。
+小站速记是 [LingWindT](https://github.com/LingWindT) 开发的非官方工具，与游戏官方及星光小站无隶属关系。项目代码采用 [AGPL-3.0-only](LICENSE)。

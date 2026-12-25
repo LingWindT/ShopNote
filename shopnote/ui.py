@@ -2530,7 +2530,7 @@ class SettingsDialog:
 
             footer = tk.Frame(page, bg=config.COLOR_BG)
             footer.pack(fill="x")
-            tk.Label(footer, text="© 2026 LingWind", font=app.fonts["chip"], bg=config.COLOR_BG,
+            tk.Label(footer, text="© 2026 LingWindT", font=app.fonts["chip"], bg=config.COLOR_BG,
                      fg=config.COLOR_TEXT).pack(side="left")
             FlatButton(footer, "星光小站隐私政策 ↗", policy, app.fonts["small"],
                        bg=config.COLOR_BG, fg=config.COLOR_ACCENT,
