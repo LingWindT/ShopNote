@@ -116,23 +116,23 @@ def build():
         raise RuntimeError("请用 x64 Python 3.12 构建")
     if not KEY.exists() or not PUBLIC.exists():
         raise RuntimeError("请先配置自己的签名密钥，原项目公钥不可用于签名。")
+    from shopnote.updates import MANIFEST, PACKAGE, Update, extract_app
     ident, layers = layer()
     print("runtime", ident, flush=True)
     dest = ROOT / "backups" / APP_VERSION
     dest.mkdir(exist_ok=True, parents=True)
     with tempfile.TemporaryDirectory(dir=dest) as tmp:
         work = Path(tmp)
-        package = work / "ShopNote-App.zip"
+        package = work / PACKAGE
         with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
             for name in FILES:
                 if name not in ("setup.bat", "run.bat") and not name.startswith("docs/images/"):
                     archive.write(ROOT / name, name)
-        from shopnote.updates import Update, extract_app
         extract_app(package.read_bytes(), work / "test")
         item = Update(APP_VERSION, ident, package.stat().st_size, sha(package))
         signature = subprocess.check_output([signer(work), "sign", KEY, PUBLIC],
                                             input=item.message(), text=True).strip()
-        manifest = work / "ShopNote-update.json"
+        manifest = work / MANIFEST
         manifest.write_text(json.dumps(dict(version=APP_VERSION, runtime=ident, size=item.size,
                                              sha256=item.digest, signature=signature), indent=2), "ascii")
         artifacts = [manifest, package]

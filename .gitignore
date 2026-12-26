@@ -9,6 +9,7 @@ __pycache__/
 /.env
 /.release-private/
 *.dpapi
+*.p8
 /.env.*
 /project.txt
 /.venv-path

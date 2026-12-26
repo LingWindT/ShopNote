@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import ssl
 import subprocess
 import tempfile
 from typing import NamedTuple
@@ -18,7 +19,7 @@ from . import config, installation
 
 RELEASES = "https://github.com/LingWindT/ShopNote/releases"
 LATEST = "https://api.github.com/repos/LingWindT/ShopNote/releases/latest"
-PACKAGE = "ShopNote-App.zip"
+PACKAGE = "ShopNote-Update-Only.zip"
 MANIFEST = "ShopNote-update.json"
 MAX_SIZE = 16 * 1024 * 1024
 
@@ -56,7 +57,15 @@ def verify(update, signature):
 def fetch(url, limit, cancel):
     request = urllib.request.Request(url, headers={"User-Agent": "ShopNote/" + config.APP_VERSION})
     buf = bytearray()
-    with urllib.request.urlopen(request, timeout=12) as response:
+    context = ssl.create_default_context()
+    # 部分 Windows 环境缺少 GitHub 证书的签发机构。保留系统信任链并补充随包的 CA。
+    try:
+        import certifi
+        context.load_verify_locations(cafile=certifi.where())
+    except (ImportError, OSError):
+        # 首次加载识别环境时，第三方包可能尚未释放完毕。
+        pass
+    with urllib.request.urlopen(request, timeout=12, context=context) as response:
         if not response.geturl().startswith("https://"):
             raise UpdateError("更新连接不安全，已停止。")
         while not cancel.is_set():

@@ -62,7 +62,7 @@ class UpdateTests(unittest.TestCase):
         with patch.object(updates, "fetch", return_value=self.content) as fetch:
             updates.stage(item, self.cancel)
             self.assertEqual(fetch.call_count, 1)
-            self.assertTrue(fetch.call_args.args[0].endswith("/ShopNote-App.zip"))
+            self.assertTrue(fetch.call_args.args[0].endswith("/ShopNote-Update-Only.zip"))
         self.assertFalse((self.root / "active.txt").exists())
         (self.root / "pending.txt").rename(self.root / "trial.txt")
         installation.confirm_start(self.root, config.APP_VERSION)
@@ -115,6 +115,33 @@ class UpdateTests(unittest.TestCase):
         self.latest["tag_name"] = "v3.10.0"
         with patch.object(config, "SINGLE", False):
             self.assertFalse(self.check().runtime)
+
+    def test_old_client_offers_full_download_after_package_rename(self):
+        with patch.object(updates, "PACKAGE", "ShopNote-App.zip"), \
+                patch.object(updates, "fetch", return_value=json.dumps(self.latest)) as fetch:
+            item = updates.check(self.cancel)
+            self.assertEqual(item.number, self.version)
+            self.assertFalse(item.runtime)
+            fetch.assert_called_once_with(updates.LATEST, 512 * 1024, self.cancel)
+
+    def test_fetch_uses_verified_tls_with_or_without_optional_roots(self):
+        import ssl
+        for available in (True, False):
+            context = ssl.create_default_context()
+            with patch.object(updates.ssl, "create_default_context", return_value=context), \
+                    patch.object(updates.urllib.request, "urlopen") as open_url, \
+                    patch("certifi.where", side_effect=None if available else ImportError) as roots:
+                if available:
+                    import certifi
+                    roots.return_value = str(Path(certifi.__file__).with_name("cacert.pem"))
+                response = open_url.return_value.__enter__.return_value
+                response.geturl.return_value = updates.LATEST
+                response.read.side_effect = [b"ok", b""]
+                self.assertEqual(updates.fetch(updates.LATEST, 2, self.cancel), b"ok")
+                self.assertIs(open_url.call_args.kwargs["context"], context)
+                self.assertTrue(context.check_hostname)
+                self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
+                roots.assert_called_once_with()
 
     def test_mismatch_cancel_invalid_and_interrupted(self):
         with self.assertRaises(updates.UpdateError):
