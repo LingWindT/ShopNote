@@ -5,6 +5,7 @@ from __future__ import annotations
 import itertools
 import uuid
 import logging
+import os
 import queue
 import threading
 import tkinter as tk
@@ -164,8 +165,17 @@ class ShopNoteApp:
         )
         self.ocr = OcrWorker()
 
-        self.ocr.start()
-        self._set_status("正在准备本地识别引擎…", "loading")
+        self._ocr_start = None
+        loading_hint = "正在准备本地识别引擎…"
+        if config.SINGLE:
+            from .installation import bundle
+            if not (bundle() / "engine/ready").exists():
+                loading_hint = "首次使用需要加载识别环境，请稍候"
+            self._capture_btn.loading("准备本地识别", 1)
+            self._ocr_start = root.after(80, self.ocr.start)
+        else:
+            self.ocr.start()
+        self._set_status(loading_hint, "loading")
         self._timing_var.set("")
         hotkeys_ok = self.hotkeys.start()
         if hotkeys_ok:
@@ -1663,6 +1673,8 @@ class ShopNoteApp:
 
     # ----------------------------------------------------------- user actions
     def repeat_capture(self):
+        if config.SINGLE and not self._engine_ready:
+            return
         if (self._closing or self.overlay.is_open or self._settings_dialog is not None
                 or self._catalog_dialog is not None or self._ocr_fatal):
             return
@@ -1682,6 +1694,8 @@ class ShopNoteApp:
         self._on_region_selected(crop)
 
     def start_capture(self) -> None:
+        if config.SINGLE and not self._engine_ready and not self._ocr_fatal:
+            return
         if self.overlay.is_open or self._closing:
             return
         if self._settings_dialog is not None or self._catalog_dialog is not None:
@@ -1924,12 +1938,24 @@ class ShopNoteApp:
                 self._poll_after = self.root.after(40, self._poll)
 
     def _handle_ocr_event(self, kind: str, payload) -> None:
-        if kind == "ready":
+        if kind == "progress":
+            self._capture_btn.loading(*payload)
+        elif kind == "ready":
             self._engine_ready = True
+            if config.SINGLE:
+                from .installation import confirm_start, bundle
+                self._capture_btn.loading()
+                try:
+                    confirm_start(bundle(), config.APP_VERSION)
+                except OSError:
+                    self._set_status("无法保存新版本状态，下次启动将恢复旧版", "warn")
+                if os.environ.get("SHOPNOTE_REVERTED") == "1":
+                    self._set_status("上次更新未完成，已恢复可用版本", "warn")
             self._timing_var.set("")
             if self._pending == 0 and self._status_kind == "loading":
                 self._set_status(f"识别已就绪 · 按 {self.capture_hotkey} 框选", "ready")
         elif kind == "fatal":
+            self._capture_btn.loading()
             self._ocr_fatal = str(payload)
             self._pending = 0
             self._set_status("OCR 引擎加载失败", "error")
@@ -1937,7 +1963,8 @@ class ShopNoteApp:
                 50,
                 lambda: messagebox.showerror(
                     "识别引擎加载失败",
-                    f"{self._ocr_fatal}\n\n请确认依赖已通过 setup.bat 安装完整。",
+                    ("请重新启动小站速记，检查磁盘空间和运行环境。" if config.SINGLE else
+                     f"{self._ocr_fatal}\n\n请确认依赖已通过 setup.bat 安装完整。"),
                     parent=self.root,
                 ),
             )
@@ -2234,6 +2261,7 @@ class ShopNoteApp:
         if self._restore_after is None and (self._draft_after is not None or self._draft_failed):
             self._flush_draft()
         for attr in (
+            "_ocr_start",
             "_theme_after",
             "_restore_after",
             "_draft_after",
@@ -2448,13 +2476,17 @@ class SettingsDialog:
             padx=px(16),
             pady=px(8),
         ).pack(side="right", padx=(0, px(4)))
-        tk.Label(
-            outer,
-            text=f"{config.APP_NAME} v{config.APP_VERSION}   ·   设置保存在本机",
-            font=app.fonts["footer"],
-            bg=bg,
-            fg=config.COLOR_FAINT,
-        ).pack(anchor="w", pady=(px(2), 0))
+        footer = tk.Frame(outer, bg=bg)
+        footer.pack(fill="x", pady=(px(2), 0))
+        tk.Label(footer, text=f"{config.APP_NAME} v{config.APP_VERSION}   ·   设置保存在本机",
+                 font=app.fonts["footer"], bg=bg, fg=config.COLOR_FAINT).pack(side="left")
+        self._update_cancel = threading.Event()
+        self._update_job = None
+        self._update_busy = False
+        self.update_button = FlatButton(
+            footer, "检查更新", self._check_update, app.fonts["footer"], bg=bg, fg=config.COLOR_MUTED,
+            hover_bg=config.COLOR_CHIP, hover_fg=config.COLOR_ACCENT, padx=px(7), pady=px(2))
+        self.update_button.pack(side="left", padx=(px(6), 0))
 
         win.protocol("WM_DELETE_WINDOW", self.close)
         win.bind("<Escape>", lambda _e: self.close())
@@ -2502,7 +2534,7 @@ class SettingsDialog:
             sections = (
                 ("隐私与数据使用", (
                     ("本机识别", "截图仅在本机识别，不上传。草稿、账号预设及发布凭据保存在本机，请勿分享 data 文件夹。"),
-                    ("商品列表", "词库来自星光小站公开商品分组。手动更新只保存商品名，不发送账号或截图。"),
+                    ("商品列表", "词库来自星光小站公开商品分组。手动更新只保存商品名。检查软件更新会访问 GitHub，不上传账号或截图。"),
                     ("上架与寄售", "星光小站会公开星空码、商品名及选填的UID、昵称。寄售还会公开数量和选填价格。代发请先征得本人同意。"),
                     ("发布与下架", "提交时另发送客户端标识。本机记录星空码后四位、商品名、编号和发布凭据。在「管理已上架」下架时发送编号和发布凭据。"),
                 )),
@@ -2532,6 +2564,10 @@ class SettingsDialog:
             footer.pack(fill="x")
             tk.Label(footer, text="© 2026 LingWindT", font=app.fonts["chip"], bg=config.COLOR_BG,
                      fg=config.COLOR_TEXT).pack(side="left")
+            if config.SINGLE:
+                FlatButton(footer, "导入旧版", self._import_old, app.fonts["small"],
+                           bg=config.COLOR_BG, fg=config.COLOR_MUTED,
+                           hover_bg=config.COLOR_CHIP).pack(side="left", padx=px(6))
             FlatButton(footer, "星光小站隐私政策 ↗", policy, app.fonts["small"],
                        bg=config.COLOR_BG, fg=config.COLOR_ACCENT,
                        hover_bg=config.COLOR_CHIP).pack(side="right")
@@ -2747,6 +2783,90 @@ class SettingsDialog:
             if self._error_var.get().startswith("提示音"):
                 self._set_error("")
 
+    def _import_old(self):
+        from tkinter import filedialog
+        from .installation import import_preferences, legacy_data
+        folder = filedialog.askdirectory(title="选择原小站速记或 data 文件夹", parent=self._win)
+        if not folder:
+            return
+        old = legacy_data(Path(folder))
+        if old is None or old.resolve() == config.DATA_DIR.resolve():
+            messagebox.showwarning("导入旧版", "请选择含有旧版设置或账号预设的文件夹。", parent=self._win)
+            return
+        if not messagebox.askyesno("导入旧版", "将备份当前设置和预设，再用所选目录中的同名文件替换。\n"
+                                   "未保存的设置会丢失。确认导入吗？", parent=self._win, default="no"):
+            return
+        try:
+            import_preferences(old, config.HOME)
+        except (ValueError, OSError, TypeError):
+            messagebox.showwarning("未完成导入", "请检查文件内容与目录权限。原目录未改动。", parent=self._win)
+            return
+        self.app._preset_store.load()
+        ok, warning = self.app.apply_settings(load_settings())
+        self.close()
+        messagebox.showinfo("导入旧版", warning or ("已导入设置和预设。" if ok else "请重启后查看。"),
+                            parent=self.app.root)
+
+    def _check_update(self):
+        if self._closed or self._update_busy:
+            return
+        from . import installation
+        if config.SINGLE and (installation.bundle() / "pending.txt").is_file():
+            self.update_button.configure(text="重启后更新")
+            return
+        self._update_task()
+
+    def _update_task(self, item=None):
+        from . import updates, installation
+        self._update_busy = True
+        self.update_button.configure(text="正在下载…" if item else "正在检查…")
+        result = queue.Queue()
+
+        def work():
+            try:
+                if item is None:
+                    found = updates.check(self._update_cancel)
+                else:
+                    updates.stage(item, self._update_cancel)
+                    found = None
+                result.put((found, ""))
+            except updates.UpdateError as exc:
+                result.put((None, str(exc)))
+            except Exception as exc:
+                logger.warning("检查或准备更新失败：%s", type(exc).__name__)
+                result.put((None, "请检查网络与磁盘空间后重试。当前版本仍可使用。"))
+
+        def poll():
+            self._update_job = None
+            if self._closed:
+                return
+            try:
+                found, error = result.get_nowait()
+            except queue.Empty:
+                self._update_job = self._win.after(100, poll)
+                return
+            self._update_busy = False
+            self.update_button.configure(text="检查更新")
+            if error:
+                messagebox.showwarning("未完成更新", error, parent=self._win)
+            elif item:
+                self.update_button.configure(text="重启后更新")
+                messagebox.showinfo("更新已就绪", f"下次启动将使用 v{item.number}，设置和账号预设会保留。", parent=self._win)
+            elif found is None:
+                self.update_button.configure(text="已是最新版")
+            elif not config.SINGLE or found.runtime != installation.bundle().name:
+                if messagebox.askyesno("发现新版本", f"v{found.number} 需要完整 EXE。是否打开 GitHub 下载页？",
+                                       parent=self._win):
+                    import webbrowser
+                    webbrowser.open(updates.RELEASES + "/latest")
+            elif messagebox.askyesno("发现新版本", f"下载 v{found.number}（{found.size/1048576:.1f} MB）？\n"
+                                      "沿用当前识别环境，设置和账号预设会保留。下次启动生效。",
+                                      parent=self._win):
+                self._update_task(found)
+
+        threading.Thread(target=work, daemon=True, name="ShopNoteUpdate").start()
+        self._update_job = self._win.after(100, poll)
+
     def _set_error(self, text: str) -> None:
         self._error_var.set(text)
 
@@ -2785,6 +2905,9 @@ class SettingsDialog:
         if self._closed:
             return
         self._closed = True
+        self._update_cancel.set()
+        if self._update_job is not None:
+            self._win.after_cancel(self._update_job)
         self._cancel_preview()
         try:
             self._win.grab_release()

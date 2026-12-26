@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from pathlib import Path
 import sys
 import queue
@@ -37,6 +38,7 @@ class OcrWorker:
         self._jobs: "queue.Queue[Image.Image | None]" = queue.Queue()
         self._thread = threading.Thread(target=self._run, name="shopnote-ocr", daemon=True)
         self._started = False
+        self._stop = threading.Event()
 
     def start(self) -> None:
         if not self._started:
@@ -49,12 +51,24 @@ class OcrWorker:
         self._jobs.put(image)
 
     def stop(self) -> None:
+        self._stop.set()
+        if not self._started:
+            return
         self._jobs.put(None)
         self._thread.join(timeout=1.0)
 
     # ---------------------------------------------------------------- worker
     def _run(self) -> None:
+        def progress(label, value):
+            if config.SINGLE:
+                self.results.put(("progress", (label, value)))
+
         try:
+            if config.SINGLE:
+                from .installation import bundle, prepare_engine
+                if not prepare_engine(bundle(), os.environ["SHOPNOTE_ENGINE_HASH"], progress, self._stop):
+                    return
+                progress("加载识别引擎", 80)
             from rapidocr import RapidOCR
 
             params = {
@@ -62,7 +76,7 @@ class OcrWorker:
                 "Global.text_score": config.MIN_TEXT_SCORE,
                 "Global.use_cls": config.OCR_USE_CLS,
             }
-            if Path(sys.executable).parent == config.ROOT_DIR.parent / "runtime":
+            if config.SINGLE or Path(sys.executable).parent == config.ROOT_DIR.parent / "runtime":
                 # 便携包直接指定本机模型，文件缺失或损坏时也不尝试联网。
                 import rapidocr
                 models = Path(rapidocr.__file__).parent / "models"
@@ -71,7 +85,9 @@ class OcrWorker:
                     "Rec.model_path": str(models / "PP-OCRv6_rec_small.onnx"),
                     "Cls.model_path": str(models / "ch_ppocr_mobile_v2.0_cls_mobile.onnx"),
                 })
+            progress("加载本地模型", 88)
             engine = RapidOCR(params=params)
+            progress("正在预热", 96)
             self._warmup(engine)
             self.results.put(("ready", None))
         except Exception as exc:  # noqa: BLE001 - 需要把任何加载错误交给界面显示

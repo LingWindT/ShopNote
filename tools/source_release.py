@@ -12,6 +12,10 @@ FILES = (
     "docs/images/grid.jpg", "docs/images/grid-selection.jpg",
     "app.py", "ShopNote.exe", "setup.bat", "run.bat", "requirements.txt", "README.md",
     "LICENSE", "tools/launcher.cs", "tools/make_icon.py",
+    "tools/portable.cs", "tools/portable_release.py", "tools/便携版说明.txt", "tools/source_release.py",
+    "tools/check_single.py", "docs/开发计划.md",
+    "tools/single.cs", "tools/single_release.py", "tools/sign_update.cs", "tools/update-public.xml",
+    "shopnote/installation.py", "shopnote/updates.py",
     "licenses/RapidOCR/LICENSE", "licenses/RapidOCR/MODEL_LICENSES.md",
     "assets/catalog.txt", "assets/icon.ico", "assets/icon.png",
     "shopnote/__init__.py", "shopnote/capture.py", "shopnote/catalog.py", "shopnote/catalog_ui.py",
@@ -27,11 +31,14 @@ def build(tag):
         raise ValueError("请指定正式版本标签，例如 v0.9.1")
     target = ROOT / "backups" / f"ShopNote-{tag[1:]}-source.zip"
     target.parent.mkdir(exist_ok=True)
-    # 只打包对应版本 README 中引用的截图，旧标签不含新版界面图。
+    paths = subprocess.check_output(
+        ["git", "-c", "core.quotepath=false", "ls-tree", "-r", "--name-only", f"refs/tags/{tag}"],
+        cwd=ROOT, encoding="utf8"
+    ).splitlines()
     readme = subprocess.check_output(
         ["git", "show", f"refs/tags/{tag}:README.md"], cwd=ROOT, encoding="utf8"
     )
-    files = [f for f in FILES if not f.startswith("docs/images/") or f in readme]
+    files = [f for f in FILES if f in paths and (not f.startswith("docs/images/") or f in readme)]
     subprocess.run(["git", "archive", "--format=zip", "-o", str(target),
                     f"refs/tags/{tag}", "--", *files], cwd=ROOT, check=True)
     return target

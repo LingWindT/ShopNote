@@ -1931,6 +1931,52 @@ class UiFeatureTests(unittest.TestCase):
         self.publish_api.assert_not_called()
         self.assertIn("清单已变化", a._publish_msg_var.get())
 
+    def test_manual_updates_only_from_settings(self):
+        from shopnote import updates
+        with mock.patch.object(updates, "check", return_value=None) as check:
+            self.app.open_settings()
+            dlg = self.app._settings_dialog
+            self.root.update()
+            check.assert_not_called()
+            self.assertEqual(dlg.update_button["text"], "检查更新")
+            dlg.update_button._command()
+            dlg.update_button._command()
+            self.assertTrue(self._pump_until(lambda: not dlg._update_busy))
+            check.assert_called_once()
+            self.assertEqual(dlg.update_button["text"], "已是最新版")
+            dlg.close()
+
+    def test_loading_hint_only_for_fresh_engine(self):
+        bundle = self.settings_path.parent
+        for prepared in (False, True):
+            if prepared:
+                (bundle / "engine").mkdir()
+                (bundle / "engine/ready").touch()
+            with mock.patch.object(config, "SINGLE", True), mock.patch(
+                    "shopnote.installation.bundle", return_value=bundle):
+                root = tk.Tk()
+                root.withdraw()
+                other = self.ui.ShopNoteApp(root, settings_path=self.settings_path,
+                                            presets_path=self.presets_path,
+                                            client_token_path=self.client_token_path,
+                                            published_path=self.published_path)
+                try:
+                    self.assertEqual("首次使用需要加载" in other._status_var.get(), not prepared)
+                finally:
+                    other._on_close()
+
+    def test_first_run_progress_and_manual_add(self):
+        a = self.app
+        with mock.patch.object(config, "SINGLE", True), mock.patch("shopnote.installation.confirm_start"):
+            a._handle_ocr_event("progress", ("准备识别环境", 36))
+            self.assertFalse(a._capture_btn._enabled)
+            self.assertEqual(a._capture_btn._loading, 36)
+            a._add_manual()
+            self.assertIsNotNone(a._manual_field)
+            a._handle_ocr_event("ready", None)
+            self.assertTrue(a._capture_btn._enabled)
+            self.assertIsNone(a._capture_btn._loading)
+
     def test_v91_settings_version_and_private_errors(self):
         a = self.app
         a.open_settings()

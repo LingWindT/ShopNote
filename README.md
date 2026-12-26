@@ -4,9 +4,9 @@
 
 ## 快速开始
 
-**[下载小站速记便携版 · Windows 10 / 11 64 位](https://github.com/LingWindT/ShopNote/releases/latest/download/ShopNote-Portable-win64.zip)**　[版本说明](https://github.com/LingWindT/ShopNote/releases/latest)
+**[下载小站速记 · Windows 10 / 11 64 位](https://github.com/LingWindT/ShopNote/releases/latest/download/ShopNote.exe)**　[版本说明](https://github.com/LingWindT/ShopNote/releases/latest)
 
-完整解压 ZIP，双击 **`ShopNote.exe`**。已包含 Python 和离线识别模型。
+双击 **`ShopNote.exe`**。首次使用需要加载识别环境，进度条变回「框选商品」后即可识别。
 
 1. **框选**　回到游戏，按 **Alt + 1** 拖框选中商品。
 2. **核对**　按 **Alt + 3** 呼出窗口，如有「待检查」提示，点开核对。
@@ -61,9 +61,18 @@
 </details>
 
 <details>
+<summary>旧版迁移与软件更新</summary>
+
+- **从 ZIP 版迁移**　退出旧版，把新 EXE 改名为「小站速记.exe」，放在旧版 `app` 文件夹旁边再首次启动。程序会复制设置、预设、草稿和发布记录，旧文件保留。若已在别处启动过，可在「设置 → 更多 → 导入旧版」选择旧目录，导入设置和账号预设。
+- **检查更新**　点「设置」底部的「检查更新」。平时不会自动检查。确认下载后，下次启动生效，运行环境兼容时仅下载程序小包。请保留这个 EXE，仍用它启动。
+- **更新中断**　如果新版本首次启动未能完成识别初始化，下次打开会恢复之前的版本。
+
+</details>
+
+<details>
 <summary>启动、输入法与快捷键问题</summary>
 
-- **无法启动或输入法异常**　先检查工作目录的完整性。`ShopNote.exe`、`app` 和 `runtime` 应在同一目录。可将整个压缩包重新解压到桌面等普通文件夹后再启动。
+- **无法启动或输入法异常**　请检查文件完整性和可用磁盘空间，尝试从桌面等普通文件夹启动完整 EXE。
 - **提示缺少 MSVCP140 或 VCRUNTIME140**　安装[微软 Visual C++ x64 运行库](https://aka.ms/vc14/vc_redist.x64.exe)后重新启动。
 - **快捷键没反应**　退出旧版，再到右上角齿轮的「快捷键」里更换冲突的按键。
 
@@ -74,7 +83,7 @@
 
 截图仅在本机识别，不保存或上传。更新词库会读取星光小站公开数据。上架会发送账号表单、商品名和客户端标识，寄售还会发送数量和填写的价格。下架会发送商品编号和发布凭据。
 
-便携版的草稿、账号预设和发布凭据保存在 `app/data`。升级前请先备份，不要分享这个目录。
+单文件版的设置、草稿、账号预设和发布凭据位于 `%LOCALAPPDATA%\ShopNote\data`。旧 ZIP 版使用 `app/data`。升级前建议备份，不要分享数据目录或导入前的备份。手动检查软件更新会连接 GitHub，不上传个人设置、预设或截图。
 
 </details>
 

@@ -1,13 +1,16 @@
 """全局配置。所有尺寸默认按 96 DPI 书写，界面会按系统 DPI 缩放。"""
 
+import os
 from pathlib import Path
 
 APP_NAME = "小站速记"
-APP_VERSION = "0.9.10"
+APP_VERSION = "0.10.0"
 APP_USER_MODEL_ID = "LingWind.ShopNote"
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = ROOT_DIR / "data"
+SINGLE = os.environ.get("SHOPNOTE_LAUNCH") == "single"
+HOME = Path(os.environ["SHOPNOTE_HOME"]) if SINGLE else ROOT_DIR
+DATA_DIR = HOME / "data"
 SETTINGS_PATH = DATA_DIR / "settings.json"
 PRESETS_PATH = DATA_DIR / "presets.json"
 PRESET_LIMIT = 50

@@ -1409,6 +1409,29 @@ class CaptureButton(PillButton):
                              capstyle="round") for _ in range(4)
         ]
 
+        self._loading = None
+        self._load_text = self.create_text(0, 0, font=app.fonts["count"],
+                                           fill=config.COLOR_ACCENT_TEXT, state="hidden")
+        self._track, self._bar = [
+            self.create_line(0, 0, 1, 0, width=px(4), capstyle="round", fill=color, state="hidden")
+            for color in ("#FFF1CA", "#845314")
+        ]
+
+    def loading(self, phase=None, percent=0):
+        self._loading = percent if phase else None
+        for part in (self._text_id, self._key_id, *self._corners):
+            self.itemconfigure(part, state="hidden" if phase else "normal")
+        for part in (self._track, self._bar, self._load_text):
+            self.itemconfigure(part, state="normal" if phase else "hidden")
+        self.itemconfigure(self._load_text, text=f"{phase}   {percent}%" if phase else "")
+        self.set_enabled(not phase)
+        self._render()
+
+    def _colors(self):
+        if self._loading is not None:
+            return config.GOLD, config.COLOR_ACCENT_TEXT
+        return super()._colors()
+
     def set_hotkey(self, key):
         self.itemconfigure(self._key_id, text=key)
         self._render()
@@ -1416,6 +1439,12 @@ class CaptureButton(PillButton):
     def _render(self):
         super()._render()
         w, h, s = self.winfo_width(), self.winfo_height(), self._s
+        if self._loading is not None:
+            left, y = 27*s, h/2 + 13*s
+            self.coords(self._load_text, w/2, h/2 - 6*s)
+            self.coords(self._track, left, y, w-left, y)
+            self.coords(self._bar, left, y, left + max(1, (w-2*left)*self._loading/100), y)
+            return
         title = self._font.measure("框选商品")
         key = self._key_font.measure(self.itemcget(self._key_id, "text"))
         stacked = title + key + 80*s > w

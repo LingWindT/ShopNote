@@ -67,8 +67,7 @@ def build():
                 z.write(file, "ShopNote/" + name)
             put(exe, "ShopNote.exe")
             put(ROOT / "tools/便携版说明.txt", "使用说明.txt")
-            for name in (*FILES, "tools/portable.cs", "tools/portable_release.py",
-                         "tools/便携版说明.txt", "tools/source_release.py"):
+            for name in FILES:
                 if name not in ("ShopNote.exe", "setup.bat", "run.bat"):
                     put(ROOT / name, "app/" + name)
             for name in ("python.exe", "pythonw.exe", "python312.dll", "python3.dll", "LICENSE.txt"):

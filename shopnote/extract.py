@@ -21,7 +21,7 @@ import re
 from dataclasses import dataclass
 from typing import Iterable, Sequence
 
-import numpy as np
+from statistics import median
 from PIL import Image
 
 from . import config
@@ -266,7 +266,7 @@ def _anchor_rows(anchors: Sequence[_Glyph]) -> tuple[float | None, int]:
     if len(rows) < 2:
         return None, len(rows)
     diffs = [b - a for a, b in zip(rows, rows[1:])]
-    return float(np.median(diffs)), len(rows)
+    return float(median(diffs)), len(rows)
 
 
 def _match_anchors(

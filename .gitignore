@@ -7,6 +7,8 @@ __pycache__/
 /backups/
 *.log.*
 /.env
+/.release-private/
+*.dpapi
 /.env.*
 /project.txt
 /.venv-path

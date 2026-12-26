@@ -1,4 +1,13 @@
-小站速记  |  Windows 10 / 11 x64 便携版
+小站速记  |  Windows 10 / 11 x64
+
+单文件版
+双击下载的 ShopNote.exe，首次使用需要加载识别环境，进度显示在主界面。
+个人数据位于 %LOCALAPPDATA%\ShopNote\data，请勿分享。检查更新仅在设置中手动触发。
+从旧版迁移时可在设置 → 更多 → 导入旧版中选择旧文件夹，导入设置和账号预设。
+单文件版的 GEOS 源码位于相应运行环境的 engine/sources 目录。
+Shapely 的动态库和许可位于该环境的 engine/shapely.libs 和 engine/shapely-2.2.0.dist-info/licenses。
+
+ZIP 便携版
 
 1. 先将整个压缩包解压到可写的普通文件夹，例如桌面。不要在压缩包中运行。
 2. 双击 ShopNote.exe，等待“识别已就绪”。无需安装 Python、登录 GitHub 或下载模型。
