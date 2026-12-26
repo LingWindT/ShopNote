@@ -37,6 +37,8 @@ def run():
         previous = bundle / "apps" / old
         previous.mkdir(parents=True)
         (previous / "app.py").write_text("# offline", "ascii")
+        (previous / ".shopnote-app").write_text(old, "ascii")
+        installation.confirm_start(bundle, old)
         (bundle / "base").mkdir()
         (bundle / "engine").mkdir()
         (bundle / "engine/ready").write_text("keep", "ascii")
@@ -76,10 +78,24 @@ def run():
             assert start() == update.number
             # 模拟尚未完成识别引擎初始化就退出。
             assert start() == old
+            installation.confirm_start(bundle, old)
             updates.stage(update, cancel)
             assert start() == update.number
             installation.confirm_start(bundle, update.number)
             assert start() == update.number
+            assert previous.is_dir()
+            # 模拟下一次兼容升级，旧 EXE 不能把清掉的初始版本再解压回来。
+            newer = str(int(update.number.split(".")[0]) + 1) + ".0.0"
+            later = previous.parent / newer
+            later.mkdir()
+            (later / ".shopnote-app").write_text(newer)
+            (later / "app.py").touch()
+            (bundle / "pending.txt").write_text(newer)
+            assert start() == newer
+            installation.confirm_start(bundle, newer)
+            assert not previous.exists()
+            assert start() == newer
+            assert {p.name for p in previous.parent.iterdir()} == {update.number, newer}
         assert all(path.read_bytes() == value for path, value in before.items())
         assert (bundle / "engine/ready").read_text() == "keep"
         print("Verified application files, real signature, activation, rollback, settings and presets.")

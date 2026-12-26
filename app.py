@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import logging
-import os
 from logging.handlers import RotatingFileHandler
 import sys
 import traceback
@@ -60,7 +59,7 @@ def _show_fatal() -> None:
     from shopnote import winapi
 
     winapi.message_box(
-        "小站速记启动失败。\n请检查运行环境，或查看程序目录下的 shopnote.log。",
+        f"小站速记启动失败。\n请检查运行环境，或查看日志文件 {LOG_PATH}。",
         "小站速记",
         0x10,
     )
@@ -84,9 +83,6 @@ def main() -> int:
         return 0
     try:
         _setup_logging()
-        if config.SINGLE:
-            from shopnote.installation import migrate
-            migrate(config.HOME, Path(os.environ["SHOPNOTE_EXE"]))
         logger.info("启动 v%s · Python %s", config.APP_VERSION, sys.version.split()[0])
         import tkinter as tk
 

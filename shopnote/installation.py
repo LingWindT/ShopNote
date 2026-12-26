@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -11,101 +11,63 @@ from pathlib import Path
 
 from . import config
 
-DATA_FILES = ("settings.json", "presets.json", "draft.json", "client.json",
-              "published.json", "consignments.json", "catalog.json", "catalog_update.json")
-
 
 def bundle():
     # .../bundles/<runtime-id>/apps/<version>/app.py
     return config.ROOT_DIR.parent.parent
 
 
-def legacy_data(directory):
-    for folder in (directory / "app/data", directory / "ShopNote/app/data", directory / "data", directory):
-        if any((folder / f).is_file() for f in DATA_FILES[:2]):
-            return folder
-    return None
+VERSION = re.compile(r"(?:0|[1-9][0-9]{0,5})(?:\.(?:0|[1-9][0-9]{0,5})){2}")
 
 
-def migrate(home, exe):
-    """仅首次启动复制旧数据，不移动原件，也不把多个账号目录拼在一起。"""
-    dest = home / "data"
-    if dest.exists():
-        return
-    # 不在下载目录或桌面搜索散落的同名 JSON。只识别旧程序自己的目录结构。
-    for app in (exe.parent / "app", exe.parent / "ShopNote/app", exe.parent,
-                home / "SinglePreview/0.9.10/ShopNote/app"):
-        old = app / "data"
-        if ((app / "shopnote/config.py").is_file() and (app / "app.py").is_file()
-                and any((old / name).is_file() for name in DATA_FILES)):
-            break
-    else:
-        return
-    temp = Path(tempfile.mkdtemp(dir=home, prefix="import-"))
+def _version_at(path):
     try:
-        for name in DATA_FILES:
-            file = old / name
-            if file.is_file() and not file.is_symlink() and file.stat().st_size <= 16 << 20:
-                shutil.copyfile(file, temp / name)
-        temp.rename(dest)
-    finally:
-        if temp.exists():
-            shutil.rmtree(temp, ignore_errors=True)
+        value = path.read_text("ascii").strip()
+        return value if VERSION.fullmatch(value) else ""
+    except (FileNotFoundError, UnicodeError):
+        return ""
 
 
-def import_preferences(old, home):
-    """用户明确选择的旧设置和预设。先验证并备份，再逐文件原子替换。"""
-    from .publish import PresetStore
-    data = home / "data"
-    if old.resolve() == data.resolve():
-        raise ValueError("已在使用这个目录。")
-    files = {}
-    for name in DATA_FILES[:2]:
-        path = old / name
-        if not path.is_file():
+def _mark(path, value):
+    temp = path.with_suffix(".tmp")
+    temp.write_text(value, "ascii")
+    os.replace(temp, path)
+
+
+def _prune_apps(root, current):
+    """只清理本运行环境创建的版本目录，跳过链接、个人数据及待更新版本。"""
+    apps = root / "apps"
+    if apps.is_symlink() or apps.is_junction() or apps.resolve().parent != root.resolve():
+        return
+    keep = {current, _version_at(root / "previous.txt"), _version_at(root / "pending.txt")}
+    for folder in apps.iterdir():
+        if folder.name in keep or not VERSION.fullmatch(folder.name):
             continue
-        if path.stat().st_size > 1024 * 1024:
-            raise ValueError
-        raw = path.read_bytes()
-        doc = json.loads(raw.decode("utf8"))
-        if name == "settings.json":
-            if not isinstance(doc, dict) or "capture_hotkey" not in doc:
-                raise ValueError
-        else:
-            rows = doc.get("presets") if isinstance(doc, dict) else doc
-            if rows == []:
-                continue
-            if not isinstance(rows, list) or len(PresetStore(path).presets) != len(rows):
-                raise ValueError
-        files[name] = raw
-    if not files:
-        raise ValueError
-    data.mkdir(exist_ok=True)
-    backup = Path(tempfile.mkdtemp(dir=home, prefix="before-import-"))
-    changed = []
-    try:
-        for name, raw in files.items():
-            target = data / name
-            if target.exists():
-                shutil.copyfile(target, backup / name)
-            tmp = backup / (name + ".new")
-            tmp.write_bytes(raw)
-            os.replace(tmp, target)
-            changed.append(name)
-    except OSError:
-        for name in reversed(changed):
-            if (backup / name).exists():
-                os.replace(backup / name, data / name)
-            else:
-                (data / name).unlink(missing_ok=True)
-        raise
+        if (folder.is_symlink() or folder.is_junction() or not folder.is_dir()
+                or folder.resolve().parent != apps.resolve() or (folder / "data").exists()
+                or _version_at(folder / ".shopnote-app") != folder.name):
+            continue
+        shutil.rmtree(folder)
 
 
 def confirm_start(root, version):
-    """只有主界面和 OCR 都成功加载，才将试运行版本设为默认。"""
+    """主界面和 OCR 就绪后才切换版本，保留上一次真正启动成功的版本。"""
     trial = root / "trial.txt"
-    if trial.exists() and trial.read_text("ascii").strip() == version:
-        os.replace(trial, root / "active.txt")
+    active = root / "active.txt"
+    if trial.exists() and _version_at(trial) != version:
+        return
+    previous = _version_at(active)
+    if previous and previous != version:
+        _mark(root / "previous.txt", previous)
+    if trial.exists():
+        os.replace(trial, active)
+    elif previous != version:
+        _mark(active, version)
+    try:
+        _prune_apps(root, version)
+    except OSError:
+        # 文件被占用时下次启动再清理，不能把已完成的更新报告为失败。
+        pass
 
 
 def prepare_engine(root, expected, progress, stop):

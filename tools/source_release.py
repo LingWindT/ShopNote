@@ -10,10 +10,10 @@ FILES = (
     "docs/images/review.png", "docs/images/shelf.png",
     "docs/images/single.jpg", "docs/images/single-selection.jpg",
     "docs/images/grid.jpg", "docs/images/grid-selection.jpg",
-    "app.py", "ShopNote.exe", "setup.bat", "run.bat", "requirements.txt", "README.md",
-    "LICENSE", "tools/launcher.cs", "tools/make_icon.py",
-    "tools/portable.cs", "tools/portable_release.py", "tools/便携版说明.txt", "tools/source_release.py",
-    "tools/check_single.py", "docs/开发计划.md",
+    "app.py", "setup.bat", "run.bat", "requirements.txt", "README.md",
+    "LICENSE", "tools/make_icon.py",
+    "tools/runtime.py", "tools/build.bat", "tools/source_release.py",
+    "tools/check_single.py", "docs/构建与发布.md",
     "tools/single.cs", "tools/single_release.py", "tools/sign_update.cs", "tools/update-public.xml",
     "shopnote/installation.py", "shopnote/updates.py",
     "licenses/RapidOCR/LICENSE", "licenses/RapidOCR/MODEL_LICENSES.md",
@@ -28,7 +28,7 @@ FILES = (
 
 def build(tag):
     if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
-        raise ValueError("请指定正式版本标签，例如 v0.9.1")
+        raise ValueError("请指定正式版本标签，例如 v1.0.0")
     target = ROOT / "backups" / f"ShopNote-{tag[1:]}-source.zip"
     target.parent.mkdir(exist_ok=True)
     paths = subprocess.check_output(

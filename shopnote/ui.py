@@ -2564,10 +2564,6 @@ class SettingsDialog:
             footer.pack(fill="x")
             tk.Label(footer, text="© 2026 LingWindT", font=app.fonts["chip"], bg=config.COLOR_BG,
                      fg=config.COLOR_TEXT).pack(side="left")
-            if config.SINGLE:
-                FlatButton(footer, "导入旧版", self._import_old, app.fonts["small"],
-                           bg=config.COLOR_BG, fg=config.COLOR_MUTED,
-                           hover_bg=config.COLOR_CHIP).pack(side="left", padx=px(6))
             FlatButton(footer, "星光小站隐私政策 ↗", policy, app.fonts["small"],
                        bg=config.COLOR_BG, fg=config.COLOR_ACCENT,
                        hover_bg=config.COLOR_CHIP).pack(side="right")
@@ -2782,30 +2778,6 @@ class SettingsDialog:
             self._preview_after = self._win.after(900, play_warning)
             if self._error_var.get().startswith("提示音"):
                 self._set_error("")
-
-    def _import_old(self):
-        from tkinter import filedialog
-        from .installation import import_preferences, legacy_data
-        folder = filedialog.askdirectory(title="选择原小站速记或 data 文件夹", parent=self._win)
-        if not folder:
-            return
-        old = legacy_data(Path(folder))
-        if old is None or old.resolve() == config.DATA_DIR.resolve():
-            messagebox.showwarning("导入旧版", "请选择含有旧版设置或账号预设的文件夹。", parent=self._win)
-            return
-        if not messagebox.askyesno("导入旧版", "将备份当前设置和预设，再用所选目录中的同名文件替换。\n"
-                                   "未保存的设置会丢失。确认导入吗？", parent=self._win, default="no"):
-            return
-        try:
-            import_preferences(old, config.HOME)
-        except (ValueError, OSError, TypeError):
-            messagebox.showwarning("未完成导入", "请检查文件内容与目录权限。原目录未改动。", parent=self._win)
-            return
-        self.app._preset_store.load()
-        ok, warning = self.app.apply_settings(load_settings())
-        self.close()
-        messagebox.showinfo("导入旧版", warning or ("已导入设置和预设。" if ok else "请重启后查看。"),
-                            parent=self.app.root)
 
     def _check_update(self):
         if self._closed or self._update_busy:

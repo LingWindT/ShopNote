@@ -28,7 +28,7 @@ class UpdateError(Exception):
 
 
 def version(text):
-    if not isinstance(text, str) or not re.fullmatch(r"(?:0|[1-9][0-9]{0,5})(?:\.(?:0|[1-9][0-9]{0,5})){2}", text):
+    if not isinstance(text, str) or not installation.VERSION.fullmatch(text):
         raise UpdateError("无法识别版本号。")
     return tuple(map(int, text.split(".")))
 
@@ -78,7 +78,7 @@ def check(cancel):
     if version(number) <= version(config.APP_VERSION):
         return None
     names = {a["name"] for a in release["assets"]}
-    # 源码版、旧便携版与不支持小包的版本只引导到正式发布页。
+    # 源码版与不支持小包的版本只引导到正式发布页。
     if not config.SINGLE or not {PACKAGE, MANIFEST} <= names:
         return Update(number, "", 0, "")
     doc = json.loads(fetch(f"{RELEASES}/download/{tag}/{MANIFEST}", 4096, cancel))
@@ -123,6 +123,7 @@ def stage(item, cancel):
     temp = Path(tempfile.mkdtemp(dir=target.parent, prefix="incoming-"))
     try:
         extract_app(data, temp)
+        (temp / ".shopnote-app").write_text(item.number, "ascii")
         if cancel.is_set():
             return
         if target.exists():

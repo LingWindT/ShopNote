@@ -13,6 +13,7 @@ __pycache__/
 /project.txt
 /.venv-path
 /release_external/
+/ShopNote.exe
 /tmp_*.py
 /*.zip
 /dist/

@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 
 APP_NAME = "小站速记"
-APP_VERSION = "0.10.0"
+APP_VERSION = "1.0.0"
 APP_USER_MODEL_ID = "LingWind.ShopNote"
 
 ROOT_DIR = Path(__file__).resolve().parent.parent

@@ -38,6 +38,8 @@ internal static class Single
         try {
             using (var zip = new ZipArchive(Self.GetManifestResourceStream(resource)))
                 zip.ExtractToDirectory(temp);
+            if (resource == "app.zip")
+                File.WriteAllText(Path.Combine(temp, ".shopnote-app"), Build);
             Directory.Move(temp, folder);
         } finally {
             if (Directory.Exists(temp)) Directory.Delete(temp, true);
@@ -55,7 +57,8 @@ internal static class Single
         Version version;
         if (Version.TryParse(text, out version) && version.Build >= 0 &&
             version.ToString(3) == text && version > new Version(fallback) &&
-            File.Exists(Path.Combine(App(text), "app.py"))) return text;
+            File.Exists(Path.Combine(App(text), "app.py")) &&
+            File.Exists(Path.Combine(App(text), ".shopnote-app"))) return text;
         return fallback;
     }
 
@@ -79,7 +82,8 @@ internal static class Single
     static void Prepare() {
         Directory.CreateDirectory(Root);
         Install("ui.zip", Path.Combine(Root, "base"));
-        Install("app.zip", App(Build));
+        // An updated app may have retired the embedded version several releases ago.
+        if (Candidate("active.txt", Build) == Build) Install("app.zip", App(Build));
         string engine = Path.Combine(Root, "engine.tar.xz");
         if (!File.Exists(Path.Combine(Root, "engine", "ready")) && !File.Exists(engine)) {
             string temp = engine + ".part";

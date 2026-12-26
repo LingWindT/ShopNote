@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 import os
 from pathlib import Path
-import sys
 import queue
 import threading
 import time
@@ -76,8 +75,8 @@ class OcrWorker:
                 "Global.text_score": config.MIN_TEXT_SCORE,
                 "Global.use_cls": config.OCR_USE_CLS,
             }
-            if config.SINGLE or Path(sys.executable).parent == config.ROOT_DIR.parent / "runtime":
-                # 便携包直接指定本机模型，文件缺失或损坏时也不尝试联网。
+            if config.SINGLE:
+                # 单文件版直接指定本机模型，文件缺失或损坏时也不尝试联网。
                 import rapidocr
                 models = Path(rapidocr.__file__).parent / "models"
                 params.update({
