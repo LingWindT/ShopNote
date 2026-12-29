@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 
 APP_NAME = "小站速记"
-APP_VERSION = "1.0.1"
+APP_VERSION = "1.0.2"
 APP_USER_MODEL_ID = "LingWind.ShopNote"
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -35,7 +35,7 @@ DEFAULT_SOUND = True
 # 置信度按界面显示的整数百分比分级：90%–94%（含）为黄色，低于 90% 为红色，95% 及以上正常。
 CONFIDENCE_YELLOW_MIN = 90
 CONFIDENCE_YELLOW_MAX = 94
-CONFIDENCE_PUBLISH_MIN = 95  # 提交上架时，显示置信度低于该整数的商品需要弹窗确认
+CONFIDENCE_PUBLISH_MIN = 95  # 复制或上架前，显示置信度低于该整数的商品需要核对
 SHORT_NAME_MAX = 4
 SHORT_NAME_WARN_LENGTH = 3  # 名称不超过该字数时以红色和“偏短” 标出，提醒人工核对
 MIN_TEXT_SCORE = 0.30       # 低于该分数的文字直接丢弃

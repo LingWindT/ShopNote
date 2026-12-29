@@ -349,7 +349,7 @@ class ShopNoteApp:
             button = FlatButton(
                 tabs,
                 label,
-                lambda k=key: self._show_page(k),
+                self.prepare_publish if key == "publish" else lambda k=key: self._show_page(k),
                 self.fonts["chip"],
                 bg=bg,
                 fg=config.COLOR_MUTED,
@@ -1024,6 +1024,8 @@ class ShopNoteApp:
     def prepare_publish(self) -> None:
         if self._closing or self.overlay.is_open:
             return
+        if self._page != "publish" and not self._confirm_output(self._current_names(), "去上架"):
+            return
         self._show_page("publish")
 
     def _schedule_publish_focus(self) -> None:
@@ -1204,7 +1206,7 @@ class ShopNoteApp:
             pass
 
     def _review_flags(self, item):
-        """速记筛选、计数和提交前确认共用一套判断。"""
+        """速记筛选、计数、复制和上架共用一套判断。"""
         name = item["text"]
         if not name.strip() or is_sold_out(name):
             return False, False, False
@@ -1234,6 +1236,40 @@ class ShopNoteApp:
                 reasons.append(reason)
             warnings.append(f"· {normalize_name(item['text'])}（{'、'.join(reasons)}）")
         return warnings
+
+    def _confirm_output(self, names: list[str], action: str) -> bool:
+        """每次操作都检查整份有效清单。进入上架页不代表用户确认发布。"""
+        notify = self._set_publish_message if action == "上架" else self._set_status
+        if self._pending:
+            notify("还有商品正在识别，请稍后核对清单", "warn")
+            return False
+        warnings = self._publish_warnings()
+        if not warnings:
+            return True
+
+        details = "\n".join(warnings[:8])
+        if len(warnings) > 8:
+            details += f"\n另有 {len(warnings) - 8} 件，可在速记页点「待检查」查看全部。"
+        question = {
+            "复制": "仍要按当前名称复制全部商品吗？",
+            "去上架": "继续前往上架页吗？此步不会发布商品。",
+            "上架": "继续将按当前名称上架全部商品。确认这些商品都在售吗？",
+        }[action]
+        if action != "上架" and self.settings.sound and not play_warning():
+            logger.warning("提示音播放失败")
+        if not messagebox.askyesno(
+            f"{action}前确认",
+            f"共 {len(names)} 件，其中 {len(warnings)} 件需要核对。\n\n{details}\n\n{question}",
+            parent=self.root, default="no",
+        ):
+            message = {"复制": "已取消复制", "去上架": "已留在当前页", "上架": "已取消上架"}[action]
+            notify(f"{message}，可在速记页点「待检查」核对", "warn")
+            return False
+        # 原生对话框仍处理 Tk 事件，期间可能有新的识别结果或词库变动。
+        if self._closing or self._pending or names != self._current_names() or warnings != self._publish_warnings():
+            notify("清单已变化，请重新核对后再操作", "warn")
+            return False
+        return True
 
     def start_publish(self) -> None:
         if self._closing or self._publish_in_flight or self._listings is not None:
@@ -1267,23 +1303,8 @@ class ShopNoteApp:
         self._uid_var.set(fields.uid)
         self._nickname_var.set(fields.nickname)
 
-        warnings = self._publish_warnings()
-        if warnings:
-            details = "\n".join(warnings[:8])
-            if len(warnings) > 8:
-                details += f"\n另有 {len(warnings) - 8} 件，返回速记页点「待检查」可查看全部。"
-            if not messagebox.askyesno(
-                "上架前确认",
-                f"共 {len(names)} 件，其中 {len(warnings)} 件需要核对。\n\n{details}\n\n"
-                "继续将按当前名称上架全部商品。确认这些商品都在售吗？",
-                parent=self.root, default="no",
-            ):
-                self._set_publish_message("已取消上架，可在速记页点「待检查」核对", "warn")
-                return
-            # 原生对话框会继续处理 Tk 事件，期间可能有新的识别结果到达。
-            if self._pending or names != self._current_names() or warnings != self._publish_warnings():
-                self._set_publish_message("清单已变化，请重新核对后上架", "warn")
-                return
+        if not self._confirm_output(names, "上架"):
+            return
 
         client_token = self._client_store.get()
         self._submitted_star = fields.star_code
@@ -1448,7 +1469,7 @@ class ShopNoteApp:
         self._update_count()
         self.list_canvas.yview_moveto(0)
         if self._filtered:
-            self._set_status("短名、低分或词库外 · 复制和上架仍含全部", "warn")
+            self._set_status("检查模式 · 复制和上架包含全部未售罄商品", "warn")
         else:
             self._set_status("已显示全部商品", "info")
 
@@ -1797,6 +1818,8 @@ class ShopNoteApp:
         if not names:
             self._set_status(f"列表为空，按 {self.capture_hotkey} 框选或点「添加商品」", "warn")
             return
+        if not self._confirm_output(names, "复制"):
+            return
         try:
             self.root.clipboard_clear()
             self.root.clipboard_append("\n".join(names))
@@ -1997,15 +2020,13 @@ class ShopNoteApp:
             text = normalize_name(item.get("text", ""))
             if text:
                 matches.setdefault(text, []).append(item)
-        new_count = dup_count = improved_count = short_count = sold_count = 0
+        new_count = dup_count = improved_count = short_count = unknown_count = sold_count = 0
         batch = uuid.uuid4().hex
         for position, name in enumerate(names):
             text = normalize_name(name.text)
             if not text:
                 continue
             sold = is_sold_out(text)
-            sold_count += sold
-            short_count += not sold and is_short_name(text, self.settings.short_limit)
             score = float(name.score)
             if self.dedupe and not sold and text in matches:
                 dup_count += 1
@@ -2013,6 +2034,12 @@ class ShopNoteApp:
                     if _raise_item_score(existing, score):
                         improved_count += 1
                 continue
+            # 提示音只反映本次实际收录的商品，已去重的旧条目不重复报警。
+            if sold:
+                sold_count += 1
+            else:
+                short_count += is_short_name(text, self.settings.short_limit)
+                unknown_count += self.catalog.unknown(text)
             item = {"id": next(self._next_id), "text": text, "score": score,
                     "batch": batch, "position": position}
             self.items.append(item)
@@ -2023,14 +2050,14 @@ class ShopNoteApp:
             self._refresh_list(scroll_to_bottom=True)
             self._refresh_publish_list(scroll_to_bottom=True)
             self._update_count()
-            chime = play_warning if short_count or sold_count else play_success
+            chime = play_warning if short_count or unknown_count or sold_count else play_success
             if new_count and self.settings.sound and not chime():
                 logger.warning("提示音播放失败")
         else:
             # 全部被去重时列表内容没变，但每次识别成功也要让用户看到最底部。
             self._schedule_scroll_update(scroll_to_bottom=True)
         if sold_count:
-            extra = f" · 另有 {short_count} 个短名待查" if short_count else ""
+            extra = " · 另有商品待查" if short_count or unknown_count else ""
             self._set_status(f"已售罄 {sold_count} 件，复制和上架时跳过{extra}", "warn")
             return
         if manual:
@@ -2038,13 +2065,17 @@ class ShopNoteApp:
                 self._set_status("商品已存在，未重复添加" + ("，已更新置信度" if improved_count else ""), "info")
             elif short_count:
                 self._set_status("已添加，商品名偏短，请核对", "warn")
-            elif self.catalog.unknown(names[0].text):
+            elif unknown_count:
                 self._set_status("已添加，商品名不在词库中，请核对", "warn")
             else:
                 self._set_status("已手动添加 1 件商品", "ok")
             return
-        if short_count and new_count:
+        if short_count and unknown_count:
+            self._set_status("有短名和词库外商品，请检查是否识别有误", "warn")
+        elif short_count:
             self._set_status(f"本次有 {short_count} 个短名，请检查商品名是否被拆分", "warn")
+        elif unknown_count:
+            self._set_status(f"本次有 {unknown_count} 件商品不在词库中，请核对", "warn")
         elif new_count == 0:
             message = f"识别到 {dup_count} 件，均已存在（去重已开启）"
             if improved_count:
@@ -2422,7 +2453,7 @@ class SettingsDialog:
         self.sound_switch = self._make_toggle_row(
             body,
             "识别提示音",
-            "正常响一声，短名或售罄响两声",
+            "正常一声，短名、词库外或售罄两声",
             app.settings.sound,
             action_label="试听",
             action=self._preview_sound,

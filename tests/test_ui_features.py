@@ -423,6 +423,8 @@ class UiFeatureTests(unittest.TestCase):
         self.shelf_api.assert_not_called()
 
     def test_result_adds_item_plays_sound_without_history(self) -> None:
+        self.app.catalog.add("星愿水晶")
+        self.app.catalog.add("月光花种")
         self.app._handle_result(self._result("星愿水晶", "月光花种"))
         self.assertEqual([item["text"] for item in self.app.items], ["星愿水晶", "月光花种"])
         self.play.assert_called_once()
@@ -490,6 +492,7 @@ class UiFeatureTests(unittest.TestCase):
                 self.assertFalse(row._short)
 
     def test_duplicate_rescan_raises_confidence_and_refreshes_rows(self) -> None:
+        self.app.catalog.add("低置信商品")
         self.app._handle_result(self._scored_result(("低置信商品", 0.60)))
         self.root.update_idletasks()
         self.assertEqual(len(self.app.items), 1)
@@ -772,7 +775,7 @@ class UiFeatureTests(unittest.TestCase):
         self.assertIsNotNone(dialog)
 
         descriptions = self._text_widgets(
-            dialog._win, "正常响一声，短名或售罄响两声"
+            dialog._win, "正常一声，短名、词库外或售罄两声"
         )
         self.assertEqual(len(descriptions), 1)
         label = descriptions[0]
@@ -824,7 +827,8 @@ class UiFeatureTests(unittest.TestCase):
                 sound=True,
             )
         )
-        self.app._handle_result(self._result("月光花种"))
+        self.ui.play_warning.assert_not_called()
+        self.app._handle_result(self._result("白色贝雷帽"))
         self.play.assert_called_once()
         self.app.copy_all()
         self.assertFalse(self.history_path.exists())
@@ -1458,6 +1462,7 @@ class UiFeatureTests(unittest.TestCase):
         self.app._show_page("publish")
         self.assertFalse(self.app._publish_rows[-1]._short)
         self.app._show_page("capture")
+        self.app.catalog.add("月光花")
         self.app._handle_result(self._result("月光花"))
         self.play.assert_called_once()
         self.assertIs(first, self.app.rows[0])
@@ -1882,6 +1887,102 @@ class UiFeatureTests(unittest.TestCase):
             [item["itemName"] for item in published.items], ["星愿水晶", "星愿木"]
         )
 
+    def test_unknown_warning_once_for_new_items_only(self):
+        a = self.app
+        a._handle_result(self._result("安全护栏", "白色贝雷冒", "未收录测试商品"))
+        self.ui.play_warning.assert_called_once()
+        self.play.assert_not_called()
+        self.assertIn("2 件商品不在词库", a._status_var.get())
+        a._handle_result(self._result("白色贝雷冒"))
+        self.ui.play_warning.assert_called_once()
+        a._handle_result(self._result("未收录测试商品", "灰格地板"))
+        self.ui.play_warning.assert_called_once()
+        self.play.assert_called_once()
+        self.assertFalse(self.box.calls)
+
+    def test_unknown_manual_warning_and_corrected_exports_are_clean(self):
+        a = self.app
+        a._add_manual()
+        a._manual_name.set("白色贝雷冒")
+        self.ui.play_warning.assert_not_called()
+        a._confirm_manual()
+        self.ui.play_warning.assert_called_once()
+        self.play.assert_not_called()
+        a.rows[0]._offer.action("白色贝雷帽")
+        with mock.patch.object(self.root, "clipboard_clear"), mock.patch.object(self.root, "clipboard_append") as put:
+            a.copy_all()
+            put.assert_called_once_with("白色贝雷帽")
+        a.prepare_publish()
+        self.assertEqual(a._page, "publish")
+        self.assertFalse(self.box.calls)
+        self.ui.play_warning.assert_called_once()
+        self.publish_api.assert_not_called()
+
+    def test_review_cancel_blocks_copy_ctrl_c_and_both_publish_entries(self):
+        a = self.app
+        a._handle_result(self._scored_result(("安全护栏", .94), ("白色", .99), ("贝雷帽", .99),
+                                             ("未收录测试商品", .99), ("已售罄", .30)))
+        a._flush_draft()
+        draft = a._draft.path.read_bytes()
+        self.box.answer = False
+        with mock.patch.object(self.root, "clipboard_clear") as clear, \
+                mock.patch.object(self.root, "clipboard_append") as put, \
+                mock.patch.object(self.root, "focus_get", return_value=None):
+            a._copy_btn._command()
+            self.assertEqual(a._on_ctrl_c(None), "break")
+            clear.assert_not_called()
+            put.assert_not_called()
+        a._prepare_btn._command()
+        a._tab_buttons["publish"]._command()
+        self.assertEqual(a._page, "capture")
+        self.assertFalse(a._draft_finished)
+        self.assertEqual(a._draft.path.read_bytes(), draft)
+        self.assertEqual([call[1] for call in self.box.calls], ["复制前确认"] * 2 + ["去上架前确认"] * 2)
+        for _, _, text in self.box.calls:
+            for reason in ("共 4 件，其中 4 件", "94%", "偏短", "词库外", "疑似拆分", "白色贝雷帽", "未收录测试商品"):
+                self.assertIn(reason, text)
+            self.assertNotIn("已售罄", text)
+        self.assertEqual(self.ui.play_warning.call_count, 5)
+        self.assertFalse(self.client_token_path.exists())
+        self.publish_api.assert_not_called()
+
+    def test_copy_and_prepare_only_low_confidence_and_muted(self):
+        a = self.app
+        a.settings.sound = False
+        a._handle_result(self._scored_result(("安全护栏", .94), ("灰格地板", .95), ("已售罄", .4)))
+        a.toggle_check()
+        with mock.patch.object(self.root, "clipboard_clear"), mock.patch.object(self.root, "clipboard_append") as put:
+            a.copy_all()
+            put.assert_called_once_with("安全护栏\n灰格地板")
+        a.prepare_publish()
+        self.assertEqual(a._page, "publish")
+        self.assertEqual([row.var.get() for row in a._publish_rows], ["安全护栏", "灰格地板"])
+        self.assertEqual(len(self.box.calls), 2)
+        for _, _, text in self.box.calls:
+            self.assertIn("安全护栏（置信度 94%）", text)
+            self.assertNotIn("灰格地板", text)
+            self.assertNotIn("已售罄", text)
+        self.ui.play_warning.assert_not_called()
+        self.play.assert_not_called()
+        self.publish_api.assert_not_called()
+
+    def test_review_rechecks_list_after_dialog(self):
+        a = self.app
+        a._handle_result(self._result("未收录测试商品"))
+        with mock.patch.object(self.root, "clipboard_clear") as clear, \
+                mock.patch.object(self.box, "askyesno", side_effect=lambda *args, **kw:
+                                  (a._handle_result(self._result("安全护栏")), True)[1]) as ask:
+            a.copy_all()
+            self.assertEqual(ask.call_args.kwargs["default"], "no")
+            clear.assert_not_called()
+            self.assertIn("清单已变化", a._status_var.get())
+        with mock.patch.object(self.box, "askyesno", side_effect=lambda *args, **kw:
+                               (a.catalog.add("未收录测试商品"), True)[1]):
+            a.prepare_publish()
+            self.assertEqual(a._page, "capture")
+            self.assertIn("清单已变化", a._status_var.get())
+        self.publish_api.assert_not_called()
+
     def test_v91_clean_publish_has_no_extra_prompt(self):
         a = self.app
         a._handle_result(self._scored_result(("安全护栏", 0.95), ("白色贝雷帽", 0.99)))
@@ -1900,6 +2001,10 @@ class UiFeatureTests(unittest.TestCase):
                          ("贝雷帽", .91), ("未知的新商品", .99)))
         a.toggle_check()
         a.prepare_publish()
+        self.assertEqual(len(self.box.calls), 1)
+        self.assertEqual(self.box.calls[0][1], "去上架前确认")
+        self.assertIn("疑似拆分", self.box.calls[0][2])
+        self.box.calls.clear()
         a._star_var.set("AB12CD34")
         self.box.answer = False
         a.start_publish()
